@@ -24,8 +24,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const username = credentials.username as string
         const password = credentials.password as string
 
-        // Mock admin for development (no database required)
-        if (username === 'CQ2124' && password === 'admin') {
+        // Mock admin for local development only (no database required)
+        if (process.env.NODE_ENV !== 'production' && username === 'CQ2124' && password === 'admin') {
           return {
             id: 'mock-admin-id',
             email: 'admin@littlestars.com',
