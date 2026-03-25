@@ -1,13 +1,272 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  TEACHER
+  PARENT
+}
+
+enum Mood {
+  HAPPY
+  NEUTRAL
+  SAD
+  FUSSY
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  name      String?
+  email     String   @unique
+  password  String?  // hashed
+  role      Role     @default(PARENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  roomTeachers      RoomTeacher[]
+  guardianships     Guardianship[]
+  checkIns          AttendanceRecord[] @relation("CheckInBy")
+  checkOuts         AttendanceRecord[] @relation("CheckOutBy")
+  dailyReports      DailyReport[]
+  incidentReports   IncidentReport[]
+  photos            Photo[]
+  sentMessages      Message[]
+  parentThreads     MessageThread[]    @relation("ParentThreads")
+  teacherThreads    MessageThread[]    @relation("TeacherThreads")
+  announcements     Announcement[]
+  events            Event[]
+  invites           Invite[]           @relation("InvitedBy")
+  pushSubscriptions PushSubscription[]
+}
+
+model Room {
+  id        String   @id @default(cuid())
+  name      String
+  ageRange  String
+  capacity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  roomTeachers  RoomTeacher[]
+  children      Child[]
+  announcements Announcement[]
+  events        Event[]
+  invites       Invite[]
+}
+
+model RoomTeacher {
+  roomId String
+  userId String
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, userId])
+}
+
+model Child {
+  id           String   @id @default(cuid())
+  firstName    String
+  lastName     String
+  dateOfBirth  DateTime
+  allergies    String?
+  medicalNotes String?
+  photoUrl     String?
+  roomId       String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  room              Room?              @relation(fields: [roomId], references: [id])
+  guardianships     Guardianship[]
+  authorizedPickups AuthorizedPickup[]
+  attendanceRecords AttendanceRecord[]
+  dailyReports      DailyReport[]
+  incidentReports   IncidentReport[]
+  photos            Photo[]
+  messageThreads    MessageThread[]
+  invites           Invite[]
+}
+
+model Guardianship {
+  id                 String  @id @default(cuid())
+  userId             String  // parent
+  childId            String
+  relationship       String
+  isAuthorizedPickup Boolean @default(false)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, childId])
+}
+
+model AuthorizedPickup {
+  id           String @id @default(cuid())
+  childId      String
+  name         String
+  relationship String
+  phone        String
+
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+}
+
+model AttendanceRecord {
+  id               String    @id @default(cuid())
+  childId          String
+  date             DateTime  @db.Date
+  checkInTime      DateTime?
+  checkOutTime     DateTime?
+  checkInByUserId  String?
+  checkOutByUserId String?
+
+  child      Child  @relation(fields: [childId], references: [id], onDelete: Cascade)
+  checkInBy  User?  @relation("CheckInBy", fields: [checkInByUserId], references: [id])
+  checkOutBy User?  @relation("CheckOutBy", fields: [checkOutByUserId], references: [id])
+
+  @@unique([childId, date])
+}
+
+model DailyReport {
+  id             String   @id @default(cuid())
+  childId        String
+  date           DateTime @db.Date
+  mood           Mood
+  mealsEaten     String?
+  napDuration    Int?     // minutes
+  diaperChanges  Int?
+  activities     String?
+  notes          String?
+  postedByUserId String
+  createdAt      DateTime @default(now())
+
+  child    Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+  postedBy User  @relation(fields: [postedByUserId], references: [id])
+
+  @@unique([childId, date])
+}
+
+model IncidentReport {
+  id               String   @id @default(cuid())
+  childId          String
+  date             DateTime
+  description      String
+  severity         Severity @default(LOW)
+  reportedByUserId String
+  createdAt        DateTime @default(now())
+
+  child      Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+  reportedBy User  @relation(fields: [reportedByUserId], references: [id])
+}
+
+model Photo {
+  id               String   @id @default(cuid())
+  childId          String
+  url              String
+  caption          String?
+  uploadedByUserId String
+  createdAt        DateTime @default(now())
+
+  child      Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+  uploadedBy User  @relation(fields: [uploadedByUserId], references: [id])
+}
+
+model MessageThread {
+  id        String   @id @default(cuid())
+  childId   String
+  parentId  String
+  teacherId String
+  createdAt DateTime @default(now())
+
+  child    Child     @relation(fields: [childId], references: [id], onDelete: Cascade)
+  parent   User      @relation("ParentThreads", fields: [parentId], references: [id])
+  teacher  User      @relation("TeacherThreads", fields: [teacherId], references: [id])
+  messages Message[]
+
+  @@unique([childId, parentId, teacherId])
+}
+
+model Message {
+  id        String    @id @default(cuid())
+  threadId  String
+  senderId  String
+  content   String
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender User          @relation(fields: [senderId], references: [id])
+}
+
+model Announcement {
+  id             String   @id @default(cuid())
+  title          String
+  content        String
+  roomId         String?  // null = all rooms
+  createdAt      DateTime @default(now())
+  postedByUserId String
+
+  room     Room? @relation(fields: [roomId], references: [id])
+  postedBy User  @relation(fields: [postedByUserId], references: [id])
+}
+
+model Event {
+  id             String   @id @default(cuid())
+  title          String
+  description    String?
+  date           DateTime
+  roomId         String?  // null = all rooms
+  createdAt      DateTime @default(now())
+  postedByUserId String
+
+  room     Room? @relation(fields: [roomId], references: [id])
+  postedBy User  @relation(fields: [postedByUserId], references: [id])
+}
+
+model Invite {
+  id              String    @id @default(cuid())
+  email           String
+  role            Role
+  token           String    @unique @default(cuid())
+  roomId          String?   // for teacher invites
+  childId         String?   // for parent invites
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime  @default(now())
+  invitedByUserId String
+
+  room      Room?  @relation(fields: [roomId], references: [id])
+  child     Child? @relation(fields: [childId], references: [id])
+  invitedBy User   @relation("InvitedBy", fields: [invitedByUserId], references: [id])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, endpoint])
 }
